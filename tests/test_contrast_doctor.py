@@ -3,6 +3,8 @@
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -343,6 +345,33 @@ class CliTests(unittest.TestCase):
         for pair in json.loads(report)["pairs"]:
             self.assertIsNone(pair["criterion"])
             self.assertEqual(pair["required"], 4.5)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js needed for browser parity")
+    def test_browser_report_matches_cli(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "index.html"), encoding="utf-8") as handle:
+            core = handle.read().split('<script id="core">', 1)[1].split("</script>", 1)[0]
+        with open(self.css_path, encoding="utf-8") as handle:
+            css = handle.read()
+
+        for level, large, ratio in [
+            ("aa", False, ""), ("aa", True, ""), ("aaa", False, ""), ("aaa", True, ""),
+            ("aaa", True, "4.5"), ("aa", False, "4.125"),
+        ]:
+            with self.subTest(level=level, large=large, ratio=ratio):
+                args = [self.css_path, "--bg", "#fff", "--level", level]
+                if large:
+                    args.append("--large")
+                if ratio:
+                    args.extend(["--min-ratio", ratio])
+                code, text, _ = self.run_main(args)
+                self.assertEqual(code, 0)
+                options = {"fileName": self.css_path, "bg": "#fff", "level": level,
+                           "large": large, "minRatio": ratio}
+                script = "var window = {};\n" + core + "\nprocess.stdout.write(window.runTool(%s, %s));" % (
+                    json.dumps(css), json.dumps(options))
+                report = subprocess.check_output(["node", "-"], input=script.encode("utf-8"))
+                self.assertEqual(report, text.encode("utf-8"))
 
     def test_check_fails_on_bad_contrast(self):
         code, out, _ = self.run_main(

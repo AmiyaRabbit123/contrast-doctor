@@ -192,8 +192,11 @@ Limitations worth knowing:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -v   # 54 tests, zero dependencies
+python3 -m unittest discover -s tests -v
 ```
+
+When Node.js is available, the suite also compares the browser demo's text
+reports byte for byte with the CLI. No npm packages are needed.
 
 ## License
 
