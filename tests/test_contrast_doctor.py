@@ -313,6 +313,37 @@ class CliTests(unittest.TestCase):
         for line, pair in zip(rows, pairs):
             self.assertIn(pair["fg"]["hex"], line)
 
+    def test_criterion_on_each_pair_in_both_reports(self):
+        for level, number, name, normal, large in [
+            ("aa", "1.4.3", "Contrast (Minimum)", 4.5, 3.0),
+            ("aaa", "1.4.6", "Contrast (Enhanced)", 7.0, 4.5),
+        ]:
+            for flags, required in [([], normal), (["--large"], large)]:
+                with self.subTest(level=level, flags=flags):
+                    args = [self.css_path, "--bg", "#fff", "--level", level] + flags
+                    _, text, _ = self.run_main(args)
+                    self.assertEqual("Large text uses a lower threshold" in text, bool(flags))
+                    _, report, _ = self.run_main(args + ["--json"])
+                    pairs = json.loads(report)["pairs"]
+                    self.assertEqual([p["passes"] for p in pairs], [True, False])
+                    rows = [line for line in text.splitlines()
+                            if line.startswith(("PASS  ", "FAIL  "))]
+                    self.assertEqual(len(rows), len(pairs))
+                    for row, pair in zip(rows, pairs):
+                        self.assertIn("WCAG 2.1 SC %s %s" % (number, name), row)
+                        self.assertIn("%.2f:1" % required, row)
+                        self.assertEqual(pair["criterion"], {"number": number, "name": name})
+                        self.assertEqual(pair["required"], required)
+
+    def test_custom_threshold_does_not_claim_a_criterion(self):
+        args = [self.css_path, "--bg", "#fff", "--min-ratio", "4.5"]
+        _, text, _ = self.run_main(args)
+        self.assertNotIn("WCAG", text)
+        _, report, _ = self.run_main(args + ["--json"])
+        for pair in json.loads(report)["pairs"]:
+            self.assertIsNone(pair["criterion"])
+            self.assertEqual(pair["required"], 4.5)
+
     def test_check_fails_on_bad_contrast(self):
         code, out, _ = self.run_main(
             [self.css_path, "--bg", "#ffffff", "--check"])
